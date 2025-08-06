@@ -62,7 +62,7 @@ void cbtls_info(SSL const *s, int where, int ret)
 			/*
 			 *	After a ClientHello, list all the proposed ciphers from the client
 			 */
-#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L && !defined(OPENSSL_IS_AWSLC)
 			if (SSL_get_state(s) == TLS_ST_SR_CLNT_HELLO) {
 				int i;
 				int num_ciphers;
@@ -122,7 +122,7 @@ void cbtls_info(SSL const *s, int where, int ret)
 				return;
 			}
 			RERROR("(TLS) %s - %s: Error in %s", conf->name, role, state);
-#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L && !defined(OPENSSL_IS_AWSLC)
 			if (RDEBUG_ENABLED3 && (SSL_get_state(s) == TLS_ST_SR_CLNT_HELLO)) goto report_ciphers;
 #endif
 		}
@@ -209,7 +209,7 @@ void cbtls_msg(int write_p, int msg_version, int content_type,
 		state->info.alert_level = 0x00;
 		state->info.alert_description = 0x00;
 
-#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L && !defined(OPENSSL_IS_AWSLC)
 	} else if (content_type == SSL3_RT_INNER_CONTENT_TYPE && buf[0] == SSL3_RT_APPLICATION_DATA) {
 		/* let tls_ack_handler set application_data */
 		state->info.content_type = SSL3_RT_HANDSHAKE;
@@ -364,6 +364,7 @@ unsigned int psk_server_callback(SSL *ssl, const char *identity, unsigned char *
 }
 
 #if OPENSSL_VERSION_NUMBER >= 0x10101000
+#ifndef OPENSSL_IS_AWSLC
 /** Check that a whole string is valid utf8
  * @param str input string.
  * @param inlen length of input string.
@@ -380,7 +381,9 @@ static bool utf8_validate(uint8_t const *str, size_t inlen) {
 	}
 	return true;
 }
+#endif
 
+#ifndef OPENSSL_IS_AWSLC
 int cbtls_psk_find_session(SSL *ssl, const unsigned char *id, size_t idlen, SSL_SESSION **sess) {
 	fr_tls_server_conf_t	*conf = (fr_tls_server_conf_t *) SSL_get_ex_data(ssl, FR_TLS_EX_INDEX_CONF);
 	REQUEST			*request = (REQUEST *)SSL_get_ex_data(ssl, FR_TLS_EX_INDEX_REQUEST);
@@ -450,6 +453,7 @@ int cbtls_psk_find_session(SSL *ssl, const unsigned char *id, size_t idlen, SSL_
 
 	return 1;
 }
+#endif
 #endif
 #endif
 #endif

@@ -35,13 +35,18 @@ unsigned int sha1_data_problems = 0;
 void fr_hmac_sha1(uint8_t digest[SHA1_DIGEST_LENGTH], uint8_t const *text, size_t text_len,
 		  uint8_t const *key, size_t key_len)
 {
-	HMAC_CTX *ctx  = HMAC_CTX_new();
 	unsigned int len = SHA1_DIGEST_LENGTH;
+
+#ifdef OPENSSL_IS_AWSLC
+	HMAC(EVP_sha1(), key, key_len, text, text_len, digest, &len);
+#else
+	HMAC_CTX *ctx  = HMAC_CTX_new();
 
 	HMAC_Init_ex(ctx, key, key_len, EVP_sha1(), NULL);
 	HMAC_Update(ctx, text, text_len);
 	HMAC_Final(ctx, digest, &len);
 	HMAC_CTX_free(ctx);
+#endif
 }
 
 #else

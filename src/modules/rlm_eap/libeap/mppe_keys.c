@@ -43,6 +43,27 @@ void TLS_PRF(SSL *ssl,
 	     unsigned char *key, size_t keylen)
 {
 	const EVP_MD *md = SSL_CIPHER_get_handshake_digest(SSL_get_current_cipher(ssl));
+
+#if defined(OPENSSL_IS_AWSLC)
+	size_t seed_len = 0;
+	char *seed = NULL;
+
+	for (unsigned int i = 0; i < iovcnt; i++) {
+		seed_len += iov[i].iov_len;
+	}
+	if (seed_len > 0) {
+		seed = talloc_size(NULL, seed_len);
+		char *p = seed;
+
+		for (unsigned int i = 0; i < iovcnt; i++) {
+			memcpy(p, iov[i].iov_base, iov[i].iov_len);
+			p += iov[i].iov_len;
+		}
+	}
+
+	CRYPTO_tls1_prf(md, key, keylen, sec, seclen, seed, seed_len, NULL, 0, NULL, 0);
+	talloc_free(seed);
+#else
 	EVP_MD *unconst_md;
 	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_id(EVP_PKEY_TLS1_PRF, NULL);
 
@@ -60,6 +81,7 @@ void TLS_PRF(SSL *ssl,
 	EVP_PKEY_derive(pctx, key, &keylen);
 
 	EVP_PKEY_CTX_free(pctx);
+#endif
 }
 #endif
 

@@ -58,6 +58,11 @@ smart_try_dir=$openssl_lib_dir
 FR_SMART_CHECK_LIB(crypto, EVP_CIPHER_CTX_new)
 if test "x$ac_cv_lib_crypto_EVP_CIPHER_CTX_new" != "xyes"; then
 	FR_MODULE_FAIL([libssl])
+else
+	AC_CHECK_FUNCS(SSL_set_session_secret_cb)
+	if test "x$ac_cv_func_SSL_set_session_secret_cb" != "xyes"; then
+		FR_MODULE_FAIL([SSL_set_session_secret_cb])
+	fi
 fi
 
 AC_EGREP_CPP(yes,

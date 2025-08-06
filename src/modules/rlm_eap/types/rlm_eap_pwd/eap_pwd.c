@@ -96,7 +96,9 @@ static BIGNUM *consttime_BN (void)
 	BIGNUM *bn;
 
 	bn = BN_new();
+#ifndef OPENSSL_IS_AWSLC
 	if (bn) BN_set_flags(bn, BN_FLG_CONSTTIME);
+#endif
 	return bn;
 }
 
@@ -141,7 +143,11 @@ static void do_equation(EC_GROUP *group, BIGNUM *y2, BIGNUM *x, BN_CTX *bnctx)
 	p = BN_new();
 	a = BN_new();
 	b = BN_new();
+#ifdef OPENSSL_IS_AWSLC
+	EC_GROUP_get_curve_GFp(group, p, a, b, bnctx);
+#else
 	EC_GROUP_get_curve(group, p, a, b, bnctx);
+#endif
 
 	BN_sub(pm1, p, BN_value_one());
 
@@ -310,10 +316,17 @@ int compute_password_element (REQUEST *request, pwd_session_t *session, uint16_t
 		goto fail;
 	}
 
+#ifdef OPENSSL_IS_AWSLC
+	if (!EC_GROUP_get_curve_GFp(session->group, session->prime, NULL, NULL, NULL)) {
+		DEBUG("unable to get prime for GFp curve");
+		goto fail;
+	}
+#else
 	if (!EC_GROUP_get_curve(session->group, session->prime, NULL, NULL, NULL)) {
 		DEBUG("unable to get prime for GFp curve");
 		goto fail;
 	}
+#endif
 
 	if (!EC_GROUP_get_order(session->group, session->order, NULL)) {
 		DEBUG("unable to get order for curve");

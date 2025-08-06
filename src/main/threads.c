@@ -244,7 +244,7 @@ static const CONF_PARSER thread_config[] = {
 };
 #endif
 
-#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK)
+#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK) && !defined(OPENSSL_IS_AWSLC)
 
 /*
  *	If we're linking against OpenSSL, then it is the
@@ -434,7 +434,7 @@ int request_enqueue(REQUEST *request)
 
 #else  /* no atomic queues */
 
-	if (!managed && 
+	if (!managed &&
 	    ((thread_pool.active_threads == thread_pool.total_threads) ||
 	     (thread_pool.exited_threads > 0))) {
 		thread_pool_manage(now);

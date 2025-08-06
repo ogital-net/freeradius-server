@@ -49,8 +49,12 @@ RCSID("$Id$")
 void fr_hmac_md5(uint8_t digest[MD5_DIGEST_LENGTH], uint8_t const *text, size_t text_len,
 		 uint8_t const *key, size_t key_len)
 {
-	HMAC_CTX *ctx  = HMAC_CTX_new();
 	unsigned int len = MD5_DIGEST_LENGTH;
+
+#ifdef OPENSSL_IS_AWSLC
+	HMAC(EVP_md5(), key, key_len, text, text_len, digest, &len);
+#else
+	HMAC_CTX *ctx  = HMAC_CTX_new();
 
 #ifdef EVP_MD_CTX_FLAG_NON_FIPS_ALLOW
 	/* Since MD5 is not allowed by FIPS, explicitly allow it. */
@@ -61,6 +65,7 @@ void fr_hmac_md5(uint8_t digest[MD5_DIGEST_LENGTH], uint8_t const *text, size_t 
 	HMAC_Update(ctx, text, text_len);
 	HMAC_Final(ctx, digest, &len);
 	HMAC_CTX_free(ctx);
+#endif
 }
 #else
 /** Calculate HMAC using internal MD5 implementation

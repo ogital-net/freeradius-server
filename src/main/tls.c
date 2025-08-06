@@ -963,7 +963,9 @@ int tls_handshake_recv(REQUEST *request, tls_session_t *ssn)
 		}
 	}
 	else if (SSL_in_init(ssn->ssl)) { RDEBUG2("(TLS) %s - In Handshake Phase", ssn->conf->name); }
+#ifndef OPENSSL_IS_AWSLC
 	else if (SSL_in_before(ssn->ssl)) { RDEBUG2("(TLS) %s - Before Handshake Phase", ssn->conf->name); }
+#endif
 	else if (SSL_in_accept_init(ssn->ssl)) { RDEBUG2("(TLS) %s- In Accept mode", ssn->conf->name); }
 	else if (SSL_in_connect_init(ssn->ssl)) { RDEBUG2("(TLS) %s - In Connect mode", ssn->conf->name); }
 
@@ -1743,10 +1745,12 @@ static int load_dh_params(SSL_CTX *ctx, char *file)
 	 *	No dh file, set auto context.
 	 */
 	if (!file) {
+#ifndef OPENSSL_IS_AWSLC
 		if (!SSL_CTX_set_dh_auto(ctx, 1)) {
 			ERROR(LOG_PREFIX ": Unable to set DH parameters");
 			return -1;
 		}
+#endif
 
 		return 0;
 	}
@@ -2522,7 +2526,11 @@ error:
 static int ocsp_parse_cert_url(X509 *cert, char **host_out, char **port_out,
 			       char **path_out, int *is_https)
 {
+#ifdef OPENSSL_IS_AWSLC
+	size_t		i;
+#else
 	int			i;
+#endif
 
 	AUTHORITY_INFO_ACCESS	*aia;
 	ACCESS_DESCRIPTION	*ad;
@@ -2875,7 +2883,13 @@ static const char *get_cdp_url(DIST_POINT *dp)
 {
 	GENERAL_NAMES *gens;
 	GENERAL_NAME *gen;
+#ifdef OPENSSL_IS_AWSLC
+	size_t i;
+	int gtype;
+#else
 	int i, gtype;
+#endif
+
 	ASN1_STRING *uri;
 
 	if (!dp->distpoint || (dp->distpoint->type != 0)) {
@@ -3098,7 +3112,11 @@ int cbtls_verify(int ok, X509_STORE_CTX *ctx)
 			DIST_POINT *dp;
 			const char *url_ptr;
 
+#ifdef OPENSSL_IS_AWSLC
+			for (size_t i = 0; i < sk_DIST_POINT_num(crl_dp); i++) {
+#else
 			for (int i = 0; i < sk_DIST_POINT_num(crl_dp); i++) {
+#endif
 				size_t len;
 				char cdp[1024];
 
@@ -3127,7 +3145,11 @@ int cbtls_verify(int ok, X509_STORE_CTX *ctx)
 	if (certs && (lookup <= 1) && (loc >= 0)) {
 		X509_EXTENSION *ext = NULL;
 		GENERAL_NAMES *names = NULL;
+#ifdef OPENSSL_IS_AWSLC
+		size_t i;
+#else
 		int i;
+#endif
 
 		if ((ext = X509_get_ext(client_cert, loc)) &&
 		    (names = X509V3_EXT_d2i(ext))) {
@@ -3223,7 +3245,12 @@ int cbtls_verify(int ok, X509_STORE_CTX *ctx)
 	 *	For laziness, we re-use the OpenSSL names
 	 */
 	if (certs && (sk_X509_EXTENSION_num(ext_list) > 0)) {
+#ifdef OPENSSL_IS_AWSLC
+		size_t i;
+		int len;
+#else
 		int i, len;
+#endif
 		EXTENDED_KEY_USAGE *eku;
 		char *p;
 		BIO *out;
@@ -3307,7 +3334,11 @@ int cbtls_verify(int ok, X509_STORE_CTX *ctx)
 					rdebug_pair(L_DBG_LVL_2, request, vp, NULL);
 				}
 				else {
+#ifdef OPENSSL_IS_AWSLC
+					RDEBUG("Failed to get EKU OID at index %zu", i);
+#else
 					RDEBUG("Failed to get EKU OID at index %d", i);
+#endif
 				}
 			}
 			EXTENDED_KEY_USAGE_free(eku);
@@ -3354,12 +3385,14 @@ int cbtls_verify(int ok, X509_STORE_CTX *ctx)
 		tls_session_t *ssn = SSL_get_ex_data(ssl, FR_TLS_EX_INDEX_SSN);
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
 		STACK_OF(X509)* untrusted = NULL;
+#ifndef OPENSSL_IS_AWSLC
 		int num_untrusted = X509_STORE_CTX_get_num_untrusted(ctx);
+#endif
 #endif
 
 		rad_assert(ssn != NULL);
 
-#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L && !defined(OPENSSL_IS_AWSLC)
 		/*
 		 *	"Untrusted" certificates are those presented by the client
 		 *	so we always expect there to be one.
@@ -3642,7 +3675,7 @@ static int set_ecdh_curve(SSL_CTX *ctx, char const *ecdh_curve, bool disable_sin
 #endif
 #endif
 
-#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK)
+#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK) && !defined(OPENSSL_IS_AWSLC)
 #define TLS_UNUSED
 #else
 #define TLS_UNUSED UNUSED
@@ -3655,10 +3688,14 @@ static int set_ecdh_curve(SSL_CTX *ctx, char const *ecdh_curve, bool disable_sin
  */
 int tls_global_init(TLS_UNUSED bool spawn_flag, TLS_UNUSED bool check)
 {
+#ifdef OPENSSL_IS_AWSLC
+	CRYPTO_library_init();		/* initialize library */
+#else
 	SSL_load_error_strings();	/* readable error messages (examples show call before library_init) */
 	SSL_library_init();		/* initialize library */
 	OpenSSL_add_all_algorithms();	/* required for SHA2 in OpenSSL < 0.9.8o and 1.0.0.a */
 	CONF_modules_load_file(NULL, NULL, 0);
+#endif
 
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 	EVP_set_default_properties(NULL, "fips=no");
@@ -3669,7 +3706,7 @@ int tls_global_init(TLS_UNUSED bool spawn_flag, TLS_UNUSED bool check)
 	 */
 	fr_tls_ex_index_certs = SSL_SESSION_get_ex_new_index(0, NULL, NULL, NULL, NULL);
 
-#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK)
+#if defined(HAVE_OPENSSL_CRYPTO_H) && defined(HAVE_CRYPTO_SET_LOCKING_CALLBACK) && !defined(OPENSSL_IS_AWSLC)
 	/*
 	 *	If we're linking with OpenSSL too, then we need
 	 *	to set up the mutexes and enable the thread callbacks.
@@ -3783,10 +3820,12 @@ void tls_global_cleanup(void)
 	openssl_legacy_provider = NULL;
 #endif
 
+#ifndef OPENSSL_IS_AWSLC
 	CONF_modules_unload(1);
 	ERR_free_strings();
 	EVP_cleanup();
 	CRYPTO_cleanup_all_ex_data();
+#endif
 }
 
 
@@ -3969,7 +4008,7 @@ SSL_CTX *tls_init_ctx(fr_tls_server_conf_t *conf, int client, char const *chain_
 	 */
 	if (!client && (conf->psk_identity || conf->psk_query)) {
 		SSL_CTX_set_psk_server_callback(ctx, psk_server_callback);
-#if OPENSSL_VERSION_NUMBER >= 0x10101000
+#if OPENSSL_VERSION_NUMBER >= 0x10101000 && !defined(OPENSSL_IS_AWSLC)
 		SSL_CTX_set_psk_find_session_callback(ctx, cbtls_psk_find_session);
 #endif
 	}
@@ -4364,6 +4403,7 @@ post_ca:
 	}
 #endif
 
+#ifndef OPENSSL_IS_AWSLC
 	/*
 	 *	Tell OpenSSL PRETTY PLEASE MAY WE USE TLS 1.1.
 	 *
@@ -4395,6 +4435,7 @@ post_ca:
 		}
 #endif
 	}
+#endif
 
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
 	if (conf->disable_tlsv1) {
@@ -4475,7 +4516,7 @@ post_ca:
 	 *	disable early data.
 	 *
 	 */
-#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L && !defined(OPENSSL_IS_AWSLC)
 	SSL_CTX_set_max_early_data(ctx, 0);
 #endif
 
@@ -4587,7 +4628,7 @@ post_ca:
 		SSL_CTX_set_verify_depth(ctx, conf->verify_depth);
 	}
 
-#ifndef LIBRESSL_VERSION_NUMBER
+#if !defined(LIBRESSL_VERSION_NUMBER) && !defined(OPENSSL_IS_AWSLC)
 	/* Load randomness */
 	if (conf->random_file) {
 		if (!(RAND_load_file(conf->random_file, 1024*10))) {
